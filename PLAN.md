@@ -1,5 +1,12 @@
 # Plan: Recreate Quick Capture (iOS, SwiftUI)
 
+> **Status (Nov 2026): this is the original plan, and the app has moved on from it.** Read it as history. The code is the source of truth.
+>
+> - **Snap is now the main capture mode.** The app is a reading-notes app for printed books, listed on the App Store as "Quick Capture Reading Notes". A live camera scanner (`LiveTextScanner`) brackets the text on the page. A review screen (`SnapReviewView`) lets you pick paragraphs and add a note on the passage. Choose from Photos is the fallback.
+> - **Type and Speak were removed** as capture modes. You type straight onto the page (`CaptureTextView`). `SpeechTranscriber` and `TypeCaptureSheet` no longer exist.
+> - **Added since this plan:** highlights and notes on the page (`Highlights`), hashtags (`NoteTags`, `TagEditor`), and these exports: Markdown to a chosen Files folder (`MarkdownFolder`, `NoteFormat`), PDF (`PDFExporter`) and WhatsApp (`WhatsAppFormatter`, `WhatsAppExportView`), as well as Share to Notes.
+> - **Release:** App Store metadata, screenshots and the `upload` lane are in `fastlane/`. App Review notes and the recording script are in `app-review/`.
+
 ## Context
 Quick Capture was an iOS app for fast note-taking. It had one text-space, and three ways to add text to it: **typing**, **audio** (speech → text), and **snap** (camera → OCR text). Each capture is **appended** to the text-space, and the text-space can be **exported to Apple Notes**. The repo (`quick-capture`) is empty, so we start from scratch.
 

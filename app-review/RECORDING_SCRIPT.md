@@ -1,6 +1,6 @@
 # App Review screen recording: Quick Capture
 
-Record on a physical iPhone using iOS's Screen Recording in Control Centre, with the latest build installed (version 1.0, build 2 or later). Aim for about 2–3 minutes.
+Record on a physical iPhone using iOS's Screen Recording in Control Centre, with the latest build installed from TestFlight (version 1.0, the build `fastlane upload` last sent). Aim for about 2–3 minutes.
 
 ## Before you record
 
