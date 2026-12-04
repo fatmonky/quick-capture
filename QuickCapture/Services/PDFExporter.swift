@@ -201,12 +201,14 @@ enum PDFExporter {
         }
     }
 
-    /// A bar down the left of each note, as in Article Saver's PDFs.
-    private static func drawNoteBars(in glyphs: NSRange, layoutManager: NSLayoutManager,
-                                     storage: NSTextStorage, origin: CGPoint) {
+    /// A bar down the left of each run of text marked with `attribute`: each note, as
+    /// in Article Saver's PDFs, or each quote on the page.
+    static func drawNoteBars(in glyphs: NSRange, layoutManager: NSLayoutManager,
+                             storage: NSTextStorage, origin: CGPoint,
+                             attribute: NSAttributedString.Key = noteBar, color: UIColor = noteColor) {
         let characters = layoutManager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
-        noteColor.setFill()
-        storage.enumerateAttribute(noteBar, in: characters) { value, range, _ in
+        color.setFill()
+        storage.enumerateAttribute(attribute, in: characters) { value, range, _ in
             guard value != nil else { return }
             let noteGlyphs = layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
             var top = CGFloat.infinity, bottom = -CGFloat.infinity

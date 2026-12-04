@@ -4,6 +4,10 @@ import UIKit
 /// The editable text-space. Wraps `UITextView` so the app can scroll to the
 /// newest capture after each append, which SwiftUI's `TextEditor` can't do,
 /// and so snapped quotes can look different from your own notes.
+///
+/// The page is stored as Markdown, but reads without it: quote markers (`> `) and
+/// highlight markers (`==`) are hidden, except on the line you're editing. With the
+/// keyboard down, all of them are hidden. Quotes are indented, with a bar beside them.
 struct CaptureTextView: UIViewRepresentable {
     @Binding var text: String
     @Binding var isEditing: Bool
@@ -11,7 +15,16 @@ struct CaptureTextView: UIViewRepresentable {
     var scrollToEndTrigger: Int
 
     func makeUIView(context: Context) -> UITextView {
-        let textView = UITextView()
+        // TextKit 1 from the start, so the page's layout manager can hide markers
+        // and draw the quote bars (and iOS never switches it mid-session).
+        let storage = NSTextStorage()
+        let layoutManager = PageLayoutManager()
+        storage.addLayoutManager(layoutManager)
+        let container = NSTextContainer(size: CGSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
+        container.widthTracksTextView = true
+        layoutManager.addTextContainer(container)
+        context.coordinator.storage = storage
+        let textView = UITextView(frame: .zero, textContainer: container)
         textView.delegate = context.coordinator
         textView.font = .preferredFont(forTextStyle: .body)
         textView.adjustsFontForContentSizeCategory = true
@@ -21,7 +34,7 @@ struct CaptureTextView: UIViewRepresentable {
         textView.alwaysBounceVertical = true
         textView.keyboardDismissMode = .interactive
         textView.text = text
-        Self.style(textView)
+        context.coordinator.restyle(textView)
         context.coordinator.lastScrollTrigger = scrollToEndTrigger
         return textView
     }
@@ -31,7 +44,7 @@ struct CaptureTextView: UIViewRepresentable {
 
         if textView.text != text {
             textView.text = text
-            Self.style(textView)
+            context.coordinator.restyle(textView)
         }
 
         // Change focus after this SwiftUI update finishes. Dismissing the
@@ -54,9 +67,11 @@ struct CaptureTextView: UIViewRepresentable {
         }
     }
 
-    /// Quotes (lines starting with `>`) are in italics and a softer colour, with the
-    /// `>` marker faded; everything else is plain. Highlights are yellow, with their
-    /// `==` markers faded. Only attributes change, so the cursor stays put.
+    /// Quotes (lines starting with `>`) are in italics and a softer colour, indented
+    /// with a bar beside them; everything else is plain. Highlights are yellow, and
+    /// markers faded where they show. Only attributes change, so the cursor stays put.
+    /// Which markers are hidden is set separately, in `reveal`, since that changes
+    /// with the selection and mustn't touch the text storage.
     static func style(_ textView: UITextView) {
         let body = UIFont.preferredFont(forTextStyle: .body)
         let plain: [NSAttributedString.Key: Any] = [.font: body, .foregroundColor: UIColor.label]
@@ -68,6 +83,11 @@ struct CaptureTextView: UIViewRepresentable {
             if line.isQuote {
                 storage.addAttributes([.font: body.withTraits(.traitItalic),
                                        .foregroundColor: UIColor.secondaryLabel], range: line.range)
+                // With its line break, so a quote's paragraphs share one bar.
+                let withBreak = NSMaxRange(line.range) < storage.length
+                    ? NSRange(location: line.range.location, length: line.range.length + 1) : line.range
+                storage.addAttributes([.paragraphStyle: quoteStyle, PageLayoutManager.quoteBar: true],
+                                      range: withBreak)
                 storage.addAttribute(.foregroundColor, value: UIColor.tertiaryLabel,
                                      range: NSRange(location: line.range.location, length: line.markerLength))
             }
@@ -85,6 +105,15 @@ struct CaptureTextView: UIViewRepresentable {
         textView.typingAttributes = plain
     }
 
+    static let quoteIndent: CGFloat = 14
+
+    static let quoteStyle: NSParagraphStyle = {
+        let style = NSMutableParagraphStyle()
+        style.firstLineHeadIndent = quoteIndent
+        style.headIndent = quoteIndent
+        return style
+    }()
+
     static let highlightColor = UIColor { traits in
         traits.userInterfaceStyle == .dark
             ? UIColor(red: 1, green: 0.84, blue: 0.04, alpha: 0.4)
@@ -96,19 +125,42 @@ struct CaptureTextView: UIViewRepresentable {
     final class Coordinator: NSObject, UITextViewDelegate {
         var parent: CaptureTextView
         var lastScrollTrigger = 0
-
+        /// Kept here because the TextKit 1 stack doesn't keep its own storage alive.
+        var storage: NSTextStorage?
         init(parent: CaptureTextView) { self.parent = parent }
 
-        func textViewDidChange(_ textView: UITextView) {
+        /// Styles the text, then hides the markers.
+        func restyle(_ textView: UITextView, editing: Bool? = nil) {
             CaptureTextView.style(textView)
+            reveal(textView, editing: editing)
+        }
+
+        /// Hides every marker except on the lines the selection touches; with the
+        /// keyboard down, hides them all.
+        func reveal(_ textView: UITextView, editing: Bool? = nil) {
+            let editing = editing ?? textView.isFirstResponder
+            (textView.layoutManager as? PageLayoutManager)?.hide(
+                NoteFormat.hiddenRanges(in: textView.text, revealing: editing ? textView.selectedRange : nil))
+        }
+
+        func textViewDidChange(_ textView: UITextView) {
+            restyle(textView)
             parent.text = textView.text
         }
 
+        /// Moving to another line shows its markers and hides the last one's.
+        func textViewDidChangeSelection(_ textView: UITextView) {
+            guard textView.isFirstResponder else { return }
+            reveal(textView, editing: true)
+        }
+
         func textViewDidBeginEditing(_ textView: UITextView) {
+            reveal(textView, editing: true)
             if !parent.isEditing { parent.isEditing = true }
         }
 
         func textViewDidEndEditing(_ textView: UITextView) {
+            reveal(textView, editing: false)
             if parent.isEditing { parent.isEditing = false }
         }
 
@@ -148,10 +200,71 @@ struct CaptureTextView: UIViewRepresentable {
                 textView.replace(all, withText: edit.text)
             }
             textView.selectedRange = NSRange(location: edit.cursor, length: 0)
-            CaptureTextView.style(textView)
+            restyle(textView)
             parent.text = textView.text
             if !textView.isFirstResponder { textView.becomeFirstResponder() }
             textView.scrollRangeToVisible(textView.selectedRange)
         }
+    }
+}
+
+/// Lays out the page: hides Markdown markers by giving them null glyphs, which take
+/// no space, and draws a bar beside quotes.
+final class PageLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
+    /// The characters (UTF-16 positions) laid out as nothing.
+    private(set) var hidden = IndexSet()
+    static let quoteBar = NSAttributedString.Key("QuickCaptureQuoteBar")
+    static let barColor = UIColor.tertiaryLabel
+
+    override init() {
+        super.init()
+        delegate = self
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        delegate = self
+    }
+
+    /// Hides these ranges instead of the last ones, invalidating only the glyphs that
+    /// change (and the layout after them), never the text storage.
+    func hide(_ ranges: [NSRange]) {
+        var next = IndexSet()
+        for range in ranges { next.insert(integersIn: range.location..<NSMaxRange(range)) }
+        let changed = next.symmetricDifference(hidden)
+        hidden = next
+        guard let storage = textStorage, let first = changed.first, first < storage.length else { return }
+        let glyphs = NSRange(location: first, length: min(changed.last! + 1, storage.length) - first)
+        invalidateGlyphs(forCharacterRange: glyphs, changeInLength: 0, actualCharacterRange: nil)
+        // Lines can rewrap, moving everything after them.
+        let rest = NSRange(location: first, length: storage.length - first)
+        invalidateLayout(forCharacterRange: rest, actualCharacterRange: nil)
+        invalidateDisplay(forCharacterRange: rest)
+    }
+
+    func layoutManager(_ layoutManager: NSLayoutManager, shouldGenerateGlyphs glyphs: UnsafePointer<CGGlyph>,
+                       properties: UnsafePointer<NSLayoutManager.GlyphProperty>,
+                       characterIndexes: UnsafePointer<Int>, font: UIFont,
+                       forGlyphRange glyphRange: NSRange) -> Int {
+        guard !hidden.isEmpty else { return 0 }
+        var changed: [NSLayoutManager.GlyphProperty]?
+        for i in 0..<glyphRange.length {
+            guard hidden.contains(characterIndexes[i]) else { continue }
+            if changed == nil { changed = Array(UnsafeBufferPointer(start: properties, count: glyphRange.length)) }
+            changed?[i] = .null
+        }
+        guard let changed else { return 0 }  // Nothing hidden: lay out as usual.
+        changed.withUnsafeBufferPointer { buffer in
+            setGlyphs(glyphs, properties: buffer.baseAddress!, characterIndexes: characterIndexes,
+                      font: font, forGlyphRange: glyphRange)
+        }
+        return glyphRange.length
+    }
+
+    override func drawBackground(forGlyphRange glyphsToShow: NSRange, at origin: CGPoint) {
+        super.drawBackground(forGlyphRange: glyphsToShow, at: origin)
+        guard let storage = textStorage else { return }
+        PDFExporter.drawNoteBars(in: glyphsToShow, layoutManager: self, storage: storage, origin: origin,
+                                 attribute: Self.quoteBar, color: Self.barColor)
     }
 }
