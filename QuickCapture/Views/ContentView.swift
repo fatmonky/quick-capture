@@ -140,7 +140,9 @@ struct ContentView: View {
 
     /// The note's tags on the left (tap to change them), the counts on the right.
     private var countFooter: some View {
-        let words = store.text.split(whereSeparator: \.isWhitespace).count
+        // Counted as the page reads, without its Markdown markers.
+        let text = PageEditing.clean(store.text, in: NSRange(location: 0, length: (store.text as NSString).length))
+        let words = text.split(whereSeparator: \.isWhitespace).count
         return HStack(spacing: 12) {
             if !store.tags.isEmpty {
                 Button(NoteTags.display(store.tags)) { editingTags = true }
@@ -150,7 +152,7 @@ struct ContentView: View {
                     .accessibilityHint("Changes the note's tags")
             }
             Spacer(minLength: 0)
-            Text("\(words) words · \(store.text.count) characters")
+            Text("\(words) words · \(text.count) characters")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .monospacedDigit()

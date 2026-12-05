@@ -41,4 +41,26 @@ final class PageMarkdownUITests: XCTestCase {
         // The saved text is unchanged Markdown.
         XCTAssertEqual(textView.value as? String, page)
     }
+
+    /// Return and Backspace write and remove the quote's Markdown for you.
+    func testTypingInAQuoteKeepsItsMarkdown() {
+        app.launchEnvironment["UITEST_SEED_TEXT"] = "> One two\n>\n> Three"
+        app.launch()
+        let textView = app.textViews.firstMatch
+        XCTAssertTrue(textView.waitForExistence(timeout: 5))
+        // Below the text: the cursor goes to the end of the page.
+        textView.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
+
+        // Return then Backspace: back where it was.
+        textView.typeText("\n")
+        XCTAssertEqual(textView.value as? String, "> One two\n>\n> Three\n>\n> ")
+        textView.typeText(XCUIKeyboardKey.delete.rawValue)
+        XCTAssertEqual(textView.value as? String, "> One two\n>\n> Three")
+
+        // A new paragraph, then Return twice ends the quote for a note.
+        textView.typeText("\nFour\n\nMy note")
+        XCTAssertEqual(textView.value as? String, "> One two\n>\n> Three\n>\n> Four\n\nMy note")
+        attachScreenshot("typed-quote-and-note")
+    }
 }

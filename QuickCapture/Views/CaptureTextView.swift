@@ -8,6 +8,8 @@ import UIKit
 /// The page is stored as Markdown, but reads without it: quote markers (`> `) and
 /// highlight markers (`==`) are hidden, except on the line you're editing. With the
 /// keyboard down, all of them are hidden. Quotes are indented, with a bar beside them.
+/// Editing keeps the Markdown right for you (`PageEditing`): Return and Backspace
+/// write and remove quote markers, the cursor steps over markers, and Copy leaves them out.
 struct CaptureTextView: UIViewRepresentable {
     @Binding var text: String
     @Binding var isEditing: Bool
@@ -24,7 +26,7 @@ struct CaptureTextView: UIViewRepresentable {
         container.widthTracksTextView = true
         layoutManager.addTextContainer(container)
         context.coordinator.storage = storage
-        let textView = UITextView(frame: .zero, textContainer: container)
+        let textView = PageTextView(frame: .zero, textContainer: container)
         textView.delegate = context.coordinator
         textView.font = .preferredFont(forTextStyle: .body)
         textView.adjustsFontForContentSizeCategory = true
@@ -127,6 +129,10 @@ struct CaptureTextView: UIViewRepresentable {
         var lastScrollTrigger = 0
         /// Kept here because the TextKit 1 stack doesn't keep its own storage alive.
         var storage: NSTextStorage?
+        /// Where the cursor was, to tell which way it's moving.
+        private var lastSelection = NSRange(location: 0, length: 0)
+        /// Set while the page makes an edit of its own, so it isn't edited again.
+        private var applying = false
         init(parent: CaptureTextView) { self.parent = parent }
 
         /// Styles the text, then hides the markers.
@@ -148,9 +154,38 @@ struct CaptureTextView: UIViewRepresentable {
             parent.text = textView.text
         }
 
-        /// Moving to another line shows its markers and hides the last one's.
+        /// Keys that would break the Markdown make the edit it needs instead.
+        func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange,
+                      replacementText text: String) -> Bool {
+            guard !applying, textView.markedTextRange == nil,
+                  let change = PageEditing.change(textView.text, replacing: range, with: text) else { return true }
+            applying = true
+            defer { applying = false }
+            if let start = textView.position(from: textView.beginningOfDocument, offset: change.range.location),
+               let end = textView.position(from: start, offset: change.range.length),
+               let target = textView.textRange(from: start, to: end) {
+                // As a text input edit, so it can be undone.
+                textView.replace(target, withText: change.text)
+            }
+            textView.selectedRange = NSRange(location: change.cursor, length: 0)
+            restyle(textView, editing: true)
+            parent.text = textView.text
+            textView.scrollRangeToVisible(textView.selectedRange)
+            return false
+        }
+
+        /// The cursor steps over markers rather than landing inside one. Moving to
+        /// another line shows its markers and hides the last one's.
         func textViewDidChangeSelection(_ textView: UITextView) {
             guard textView.isFirstResponder else { return }
+            let selection = textView.selectedRange
+            if !applying, textView.markedTextRange == nil,
+               let snapped = PageEditing.snap(textView.text, cursor: selection, from: lastSelection) {
+                lastSelection = snapped
+                textView.selectedRange = snapped  // Calls back here to reveal.
+                return
+            }
+            lastSelection = selection
             reveal(textView, editing: true)
         }
 
@@ -205,6 +240,21 @@ struct CaptureTextView: UIViewRepresentable {
             if !textView.isFirstResponder { textView.becomeFirstResponder() }
             textView.scrollRangeToVisible(textView.selectedRange)
         }
+    }
+}
+
+/// The page's text view. Copy and Cut give the text as it reads, without markers.
+final class PageTextView: UITextView {
+    override func copy(_ sender: Any?) {
+        let (text, range) = (self.text ?? "", selectedRange)
+        super.copy(sender)
+        UIPasteboard.general.string = PageEditing.clean(text, in: range)
+    }
+
+    override func cut(_ sender: Any?) {
+        let (text, range) = (self.text ?? "", selectedRange)
+        super.cut(sender)
+        UIPasteboard.general.string = PageEditing.clean(text, in: range)
     }
 }
 
