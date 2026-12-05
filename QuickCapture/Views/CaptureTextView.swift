@@ -17,16 +17,7 @@ struct CaptureTextView: UIViewRepresentable {
     var scrollToEndTrigger: Int
 
     func makeUIView(context: Context) -> UITextView {
-        // TextKit 1 from the start, so the page's layout manager can hide markers
-        // and draw the quote bars (and iOS never switches it mid-session).
-        let storage = NSTextStorage()
-        let layoutManager = PageLayoutManager()
-        storage.addLayoutManager(layoutManager)
-        let container = NSTextContainer(size: CGSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
-        container.widthTracksTextView = true
-        layoutManager.addTextContainer(container)
-        context.coordinator.storage = storage
-        let textView = PageTextView(frame: .zero, textContainer: container)
+        let textView = PageTextView.make()
         textView.delegate = context.coordinator
         textView.font = .preferredFont(forTextStyle: .body)
         textView.adjustsFontForContentSizeCategory = true
@@ -127,8 +118,6 @@ struct CaptureTextView: UIViewRepresentable {
     final class Coordinator: NSObject, UITextViewDelegate {
         var parent: CaptureTextView
         var lastScrollTrigger = 0
-        /// Kept here because the TextKit 1 stack doesn't keep its own storage alive.
-        var storage: NSTextStorage?
         /// Where the cursor was, to tell which way it's moving.
         private var lastSelection = NSRange(location: 0, length: 0)
         /// Set while the page makes an edit of its own, so it isn't edited again.
@@ -245,6 +234,23 @@ struct CaptureTextView: UIViewRepresentable {
 
 /// The page's text view. Copy and Cut give the text as it reads, without markers.
 final class PageTextView: UITextView {
+    /// Kept here because the TextKit 1 stack doesn't keep its own storage alive.
+    private var storage: NSTextStorage?
+
+    /// A text view on TextKit 1 from the start, so the page's layout manager can hide
+    /// markers and draw the quote bars (and iOS never switches it mid-session).
+    static func make() -> PageTextView {
+        let storage = NSTextStorage()
+        let layoutManager = PageLayoutManager()
+        storage.addLayoutManager(layoutManager)
+        let container = NSTextContainer(size: CGSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
+        container.widthTracksTextView = true
+        layoutManager.addTextContainer(container)
+        let textView = PageTextView(frame: .zero, textContainer: container)
+        textView.storage = storage
+        return textView
+    }
+
     override func copy(_ sender: Any?) {
         let (text, range) = (self.text ?? "", selectedRange)
         super.copy(sender)
