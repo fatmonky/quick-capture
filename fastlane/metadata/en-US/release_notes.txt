@@ -1,0 +1,7 @@
+Your page now reads like a book, not like Markdown.
+
+• Quote marks (>) and highlight marks (==) no longer show on the page, even while you type. Your notes still save as Markdown, ready for Obsidian.
+• Press Return in a quote to start its next paragraph. Press Return on an empty line to end the quote and write a note.
+• Press Backspace at the start of a quote to join it to the paragraph above, or to turn it into your own words.
+• Copy gives you clean text, without the marks.
+• The word count now counts only what you see.
