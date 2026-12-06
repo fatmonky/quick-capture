@@ -1,7 +1,7 @@
 import XCTest
 
-/// The page keeps Markdown underneath but reads without it: no `>` or `==` shows
-/// with the keyboard down, and only the line being edited shows its markers.
+/// The page keeps Markdown underneath but reads without it: no `>` or `==` shows,
+/// with the keyboard down or while editing.
 final class PageMarkdownUITests: XCTestCase {
     private var app: XCUIApplication!
     private let page = "> I went to the woods because I wished to live ==deliberately==.\n>\n"
@@ -21,19 +21,19 @@ final class PageMarkdownUITests: XCTestCase {
         add(attachment)
     }
 
-    func testMarkersHideWithKeyboardDownAndShowOnTheEditedLine() {
+    func testMarkersStayHiddenWhileEditing() {
         app.launch()
         let textView = app.textViews.firstMatch
         XCTAssertTrue(textView.waitForExistence(timeout: 5))
         attachScreenshot("keyboard-down")
 
-        // Tap into the note at the bottom: the quote above keeps its markers hidden.
+        // Tap into the note at the bottom.
         textView.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0))
             .withOffset(CGVector(dx: 60, dy: 200)).tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
         attachScreenshot("editing-note")
 
-        // Tap into the first quote paragraph: its markers show.
+        // Tap into the first quote paragraph: its markers stay hidden too.
         textView.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0))
             .withOffset(CGVector(dx: 120, dy: 24)).tap()
         attachScreenshot("editing-quote")

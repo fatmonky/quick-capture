@@ -6,8 +6,8 @@ import UIKit
 /// and so snapped quotes can look different from your own notes.
 ///
 /// The page is stored as Markdown, but reads without it: quote markers (`> `) and
-/// highlight markers (`==`) are hidden, except on the line you're editing. With the
-/// keyboard down, all of them are hidden. Quotes are indented, with a bar beside them.
+/// highlight markers (`==`) are hidden, even while you edit. Quotes are indented,
+/// with a bar beside them.
 /// Editing keeps the Markdown right for you (`PageEditing`): Return and Backspace
 /// write and remove quote markers, the cursor steps over markers, and Copy leaves them out.
 struct CaptureTextView: UIViewRepresentable {
@@ -61,10 +61,9 @@ struct CaptureTextView: UIViewRepresentable {
     }
 
     /// Quotes (lines starting with `>`) are in italics and a softer colour, indented
-    /// with a bar beside them; everything else is plain. Highlights are yellow, and
-    /// markers faded where they show. Only attributes change, so the cursor stays put.
-    /// Which markers are hidden is set separately, in `reveal`, since that changes
-    /// with the selection and mustn't touch the text storage.
+    /// with a bar beside them; everything else is plain. Highlights are yellow. Only
+    /// attributes change, so the cursor stays put. The markers are hidden by the
+    /// layout manager, not here.
     static func style(_ textView: UITextView) {
         let body = UIFont.preferredFont(forTextStyle: .body)
         let plain: [NSAttributedString.Key: Any] = [.font: body, .foregroundColor: UIColor.label]
@@ -81,17 +80,11 @@ struct CaptureTextView: UIViewRepresentable {
                     ? NSRange(location: line.range.location, length: line.range.length + 1) : line.range
                 storage.addAttributes([.paragraphStyle: quoteStyle, PageLayoutManager.quoteBar: true],
                                       range: withBreak)
-                storage.addAttribute(.foregroundColor, value: UIColor.tertiaryLabel,
-                                     range: NSRange(location: line.range.location, length: line.markerLength))
             }
             for span in Highlights.parse(string.substring(with: line.range)).written {
                 let offset = line.range.location
                 storage.addAttributes([.backgroundColor: highlightColor, .foregroundColor: UIColor.label],
                                       range: NSRange(location: offset + span.text.location, length: span.text.length))
-                for marker in [span.open, span.close] {
-                    storage.addAttribute(.foregroundColor, value: UIColor.quaternaryLabel,
-                                         range: NSRange(location: offset + marker.location, length: marker.length))
-                }
             }
         }
         storage.endEditing()
@@ -124,18 +117,10 @@ struct CaptureTextView: UIViewRepresentable {
         private var applying = false
         init(parent: CaptureTextView) { self.parent = parent }
 
-        /// Styles the text, then hides the markers.
-        func restyle(_ textView: UITextView, editing: Bool? = nil) {
+        /// Styles the text and hides its markers.
+        func restyle(_ textView: UITextView) {
             CaptureTextView.style(textView)
-            reveal(textView, editing: editing)
-        }
-
-        /// Hides every marker except on the lines the selection touches; with the
-        /// keyboard down, hides them all.
-        func reveal(_ textView: UITextView, editing: Bool? = nil) {
-            let editing = editing ?? textView.isFirstResponder
-            (textView.layoutManager as? PageLayoutManager)?.hide(
-                NoteFormat.hiddenRanges(in: textView.text, revealing: editing ? textView.selectedRange : nil))
+            (textView.layoutManager as? PageLayoutManager)?.hide(NoteFormat.hiddenRanges(in: textView.text))
         }
 
         func textViewDidChange(_ textView: UITextView) {
@@ -157,34 +142,30 @@ struct CaptureTextView: UIViewRepresentable {
                 textView.replace(target, withText: change.text)
             }
             textView.selectedRange = NSRange(location: change.cursor, length: 0)
-            restyle(textView, editing: true)
+            restyle(textView)
             parent.text = textView.text
             textView.scrollRangeToVisible(textView.selectedRange)
             return false
         }
 
-        /// The cursor steps over markers rather than landing inside one. Moving to
-        /// another line shows its markers and hides the last one's.
+        /// The cursor steps over hidden markers, so every arrow press moves it.
         func textViewDidChangeSelection(_ textView: UITextView) {
             guard textView.isFirstResponder else { return }
             let selection = textView.selectedRange
             if !applying, textView.markedTextRange == nil,
                let snapped = PageEditing.snap(textView.text, cursor: selection, from: lastSelection) {
                 lastSelection = snapped
-                textView.selectedRange = snapped  // Calls back here to reveal.
+                textView.selectedRange = snapped
                 return
             }
             lastSelection = selection
-            reveal(textView, editing: true)
         }
 
         func textViewDidBeginEditing(_ textView: UITextView) {
-            reveal(textView, editing: true)
             if !parent.isEditing { parent.isEditing = true }
         }
 
         func textViewDidEndEditing(_ textView: UITextView) {
-            reveal(textView, editing: false)
             if parent.isEditing { parent.isEditing = false }
         }
 

@@ -30,33 +30,66 @@ enum PageEditing {
         return nil
     }
 
-    /// Where the cursor goes instead, when it lands inside a marker, where typing
-    /// would break it; nil if it can stay. Stepping left out of a quote marker goes
-    /// on to the end of the line above, so the arrow keys never get stuck.
+    /// Where the cursor goes instead, so hidden markers are stepped over: nil if it
+    /// can stay. A run of hidden markers takes no space, so the positions on either
+    /// side of it look the same; an arrow press moves on past the next character, so
+    /// it always moves. Elsewhere, the cursor never rests inside a run or before a
+    /// quote's marker, where typing would break the Markdown.
     static func snap(_ text: String, cursor: NSRange, from previous: NSRange) -> NSRange? {
         guard cursor.length == 0 else { return nil }
-        let page = Page(text)
-        let position = cursor.location
-        guard let index = page.line(at: position) else { return nil }
-        let line = page.lines[index]
-        let back = previous.length == 0 && previous.location == position + 1
-
-        if line.info.isQuote, position < line.contentStart {
-            if back, line.start > 0 { return NSRange(location: line.start - 1, length: 0) }
-            return NSRange(location: line.contentStart, length: 0)
+        let runs = hiddenRuns(in: text)
+        var position = cursor.location, from = previous
+        // Stepping past one run can land before another (the next line's quote marker).
+        for _ in 0..<4 {
+            guard let next = step(text as NSString, runs, position, from: from) else { break }
+            from = NSRange(location: next, length: 0)
+            position = next
         }
-        for span in Highlights.parse(page.string.substring(with: line.info.range)).written {
-            for marker in [span.open, span.close] where position == line.start + marker.location + 1 {
-                return NSRange(location: line.start + (back ? marker.location : NSMaxRange(marker)), length: 0)
+        return position == cursor.location ? nil : NSRange(location: position, length: 0)
+    }
+
+    private static func step(_ string: NSString, _ runs: [Range<Int>], _ position: Int, from previous: NSRange) -> Int? {
+        guard let run = runs.first(where: { $0.contains(position) || $0.upperBound == position })
+        else { return nil }
+        let from = previous.length == 0 ? previous.location : nil
+        var target = position
+        if from == run.lowerBound, position > run.lowerBound {
+            // Right, from just before the run: on past it and the next character.
+            target = run.upperBound < string.length
+                ? NSMaxRange(string.rangeOfComposedCharacterSequence(at: run.upperBound)) : run.upperBound
+        } else if from == run.upperBound, position < run.upperBound {
+            // Left, from just after the run: on past it and the character before.
+            target = run.lowerBound > 0
+                ? string.rangeOfComposedCharacterSequence(at: run.lowerBound - 1).location : run.upperBound
+        } else if position > run.lowerBound, position < run.upperBound {
+            target = run.upperBound
+        } else if position == run.lowerBound, isLineStart(run.lowerBound, in: string) {
+            target = run.upperBound  // Before a quote's marker.
+        }
+        return target == position ? nil : target
+    }
+
+    /// The hidden markers, with markers that touch joined into one run.
+    private static func hiddenRuns(in text: String) -> [Range<Int>] {
+        var runs: [Range<Int>] = []
+        for range in NoteFormat.hiddenRanges(in: text) where range.length > 0 {
+            if let last = runs.last, range.location <= last.upperBound {
+                runs[runs.count - 1] = last.lowerBound..<max(last.upperBound, NSMaxRange(range))
+            } else {
+                runs.append(range.location..<NSMaxRange(range))
             }
         }
-        return nil
+        return runs
+    }
+
+    private static func isLineStart(_ position: Int, in string: NSString) -> Bool {
+        position == 0 || string.character(at: position - 1) == 10
     }
 
     /// The text in `range` as it reads on the page: without quote or highlight markers.
     static func clean(_ text: String, in range: NSRange) -> String {
         var hidden = IndexSet()
-        for marker in NoteFormat.hiddenRanges(in: text, revealing: nil) {
+        for marker in NoteFormat.hiddenRanges(in: text) {
             hidden.insert(integersIn: marker.location..<NSMaxRange(marker))
         }
         let units = Array(text.utf16)

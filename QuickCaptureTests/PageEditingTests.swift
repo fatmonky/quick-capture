@@ -119,18 +119,31 @@ struct PageEditingTests {
         #expect(PageEditing.snap(text, cursor: at(6), from: at(0)) == at(7))
         // Left from the start of the text: on to the line above.
         #expect(PageEditing.snap(text, cursor: at(6), from: at(7)) == at(4))
+        // Right from the end of the line above: to the start of the text.
+        #expect(PageEditing.snap(text, cursor: at(5), from: at(4)) == at(7))
         #expect(PageEditing.snap(text, cursor: at(7), from: at(0)) == nil)
         #expect(PageEditing.snap(text, cursor: NSRange(location: 5, length: 3), from: at(0)) == nil)
     }
 
-    @Test func theCursorStepsOverHighlightMarkers() {
-        let text = "a ==b== c"
+    @Test func theCursorStepsOverMarkersAtALinesEnd() {
+        let text = "a ==b==\n> c"
         let at = { (position: Int) in NSRange(location: position, length: 0) }
-        #expect(PageEditing.snap(text, cursor: at(3), from: at(2)) == at(4))
-        #expect(PageEditing.snap(text, cursor: at(3), from: at(4)) == at(2))
-        #expect(PageEditing.snap(text, cursor: at(6), from: at(5)) == at(7))
-        #expect(PageEditing.snap(text, cursor: at(6), from: at(7)) == at(5))
+        // Right from b, before the hidden `==`: on to the start of the quote's text.
+        #expect(PageEditing.snap(text, cursor: at(6), from: at(5)) == at(10))
+    }
+
+    @Test func theCursorStepsOverHighlightMarkers() {
+        let text = "a ==b== c\nd"
+        let at = { (position: Int) in NSRange(location: position, length: 0) }
+        // Each arrow press moves past a letter, never just past markers.
+        #expect(PageEditing.snap(text, cursor: at(3), from: at(2)) == at(5))  // a |b → a b|
+        #expect(PageEditing.snap(text, cursor: at(3), from: at(4)) == at(1))  // a |b → a| b
+        #expect(PageEditing.snap(text, cursor: at(6), from: at(5)) == at(8))  // b| c → b |c
+        #expect(PageEditing.snap(text, cursor: at(6), from: at(7)) == at(4))  // b| c → |b c
+        // A tap inside the markers: after them.
+        #expect(PageEditing.snap(text, cursor: at(3), from: at(10)) == at(4))
         #expect(PageEditing.snap(text, cursor: at(4), from: at(0)) == nil)
+        #expect(PageEditing.snap(text, cursor: at(2), from: at(0)) == nil)
     }
 
     // MARK: Copy

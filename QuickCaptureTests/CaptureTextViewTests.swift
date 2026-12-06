@@ -52,14 +52,12 @@ struct CaptureTextViewTests {
         #expect(page.textView.text == "> One ==two==\n>\n> Three")
     }
 
-    @Test func theEditedLineShowsItsMarkersAndTheKeyboardDownHidesThemAll() throws {
+    @Test func markersStayHiddenWhileEditing() throws {
         let page = Page("> One ==two==\n\nNote")
         let layout = try #require(page.textView.layoutManager as? PageLayoutManager)
-        // The cursor in the quote: its markers show.
-        page.textView.selectedRange = NSRange(location: 4, length: 0)
-        page.coordinator.restyle(page.textView, editing: true)
-        #expect(layout.hidden.isEmpty)
-        page.coordinator.reveal(page.textView, editing: false)
+        #expect(page.textView.isFirstResponder)
+        page.textView.selectedRange = NSRange(location: 4, length: 0)  // In the quote.
+        page.coordinator.restyle(page.textView)
         #expect(Array(layout.hidden) == [0, 1, 6, 7, 11, 12])
     }
 }

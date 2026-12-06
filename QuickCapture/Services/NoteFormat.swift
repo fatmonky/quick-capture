@@ -57,17 +57,11 @@ enum NoteFormat {
     }
 
     /// The Markdown markers the page hides: each quote's `> ` (all of a bare `>`
-    /// line) and the `==` around highlights. Lines the `revealing` range touches keep
-    /// theirs, so the line you're editing shows its Markdown; with no range (the
-    /// keyboard is down), every marker is hidden. Positions are in UTF-16.
-    static func hiddenRanges(in text: String, revealing: NSRange?) -> [NSRange] {
+    /// line) and the `==` around highlights. Positions are in UTF-16.
+    static func hiddenRanges(in text: String) -> [NSRange] {
         let string = text as NSString
         var hidden: [NSRange] = []
         for line in lineRanges(in: text) {
-            if let revealing, line.range.location <= NSMaxRange(revealing),
-               revealing.location <= NSMaxRange(line.range) {
-                continue
-            }
             if line.isQuote {
                 hidden.append(NSRange(location: line.range.location, length: line.markerLength))
             }

@@ -25,19 +25,19 @@ struct NoteFormatTests {
 
     // MARK: Hidden markers
 
-    private func hidden(_ text: String, revealing: NSRange? = nil) -> [String] {
-        NoteFormat.hiddenRanges(in: text, revealing: revealing).map { (text as NSString).substring(with: $0) }
+    private func hidden(_ text: String) -> [String] {
+        NoteFormat.hiddenRanges(in: text).map { (text as NSString).substring(with: $0) }
     }
 
     @Test func hidesQuoteMarkersAndBareQuoteLines() {
         let text = "> One\n>\n> Two"
-        #expect(NoteFormat.hiddenRanges(in: text, revealing: nil) ==
+        #expect(NoteFormat.hiddenRanges(in: text) ==
                 [NSRange(location: 0, length: 2), NSRange(location: 6, length: 1), NSRange(location: 8, length: 2)])
     }
 
     @Test func hidesHighlightMarkersInsideQuotesAndNotes() {
         let text = "> a ==b== c\n\nMy ==note=="
-        #expect(NoteFormat.hiddenRanges(in: text, revealing: nil) == [
+        #expect(NoteFormat.hiddenRanges(in: text) == [
             NSRange(location: 0, length: 2), NSRange(location: 4, length: 2), NSRange(location: 7, length: 2),
             NSRange(location: 16, length: 2), NSRange(location: 22, length: 2),
         ])
@@ -48,25 +48,9 @@ struct NoteFormatTests {
         #expect(hidden("a ==b").isEmpty)
     }
 
-    @Test func theCursorsLineShowsItsMarkers() {
-        let text = "> One ==x==\n>\n> Two"
-        // Cursor in "One": its line shows everything; the others stay hidden.
-        #expect(NoteFormat.hiddenRanges(in: text, revealing: NSRange(location: 4, length: 0)) ==
-                [NSRange(location: 12, length: 1), NSRange(location: 14, length: 2)])
-        // At the very end of the first line, still only that line.
-        #expect(NoteFormat.hiddenRanges(in: text, revealing: NSRange(location: 11, length: 0)).count == 2)
-        // At the start of the last line, only that line shows.
-        #expect(NoteFormat.hiddenRanges(in: text, revealing: NSRange(location: 14, length: 0)).count == 4)
-    }
-
-    @Test func aSelectionShowsEveryLineItTouches() {
-        let text = "> One\n>\n> Two\n\nNote"
-        #expect(NoteFormat.hiddenRanges(in: text, revealing: NSRange(location: 2, length: 10)).isEmpty)
-    }
-
     @Test func positionsCountEmojiInUTF16() {
         let text = "> 📚 ==🙂 ok== end"
-        let ranges = NoteFormat.hiddenRanges(in: text, revealing: nil)
+        let ranges = NoteFormat.hiddenRanges(in: text)
         #expect(ranges == [NSRange(location: 0, length: 2), NSRange(location: 5, length: 2),
                            NSRange(location: 12, length: 2)])
         #expect(hidden(text) == ["> ", "==", "=="])
